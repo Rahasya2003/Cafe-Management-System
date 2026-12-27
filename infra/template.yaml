@@ -1,0 +1,158 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Cafe Management Application — Single-cafe serverless backend on AWS Lambda
+  (FastAPI + Mangum), HTTP API Gateway, WebSocket API, Cognito, S3 & CloudWatch.
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, prod]
+  DatabaseUrl:
+    Type: String
+    NoEcho: true
+    Description: MySQL 8 SQLAlchemy URL (mysql+pymysql://...)
+  FrontendBaseUrl:
+    Type: String
+    Description: AWS Amplify frontend origin (e.g. https://main.xxxx.amplifyapp.com)
+  QrEncryptionSecret:
+    Type: String
+    NoEcho: true
+  RazorpayKeyId:
+    Type: String
+    Default: ""
+  RazorpayKeySecret:
+    Type: String
+    NoEcho: true
+    Default: ""
+  RazorpayWebhookSecret:
+    Type: String
+    NoEcho: true
+    Default: ""
+  PaymentsMode:
+    Type: String
+    Default: mock
+    AllowedValues: [mock, sandbox, live]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 512
+    Tracing: Active
+
+Resources:
+  MenuImagesBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "cafe-menu-images-${EnvironmentName}-${AWS::AccountId}"
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Ref FrontendBaseUrl]
+            AllowedMethods: [GET, PUT, HEAD]
+            AllowedHeaders: ["*"]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  StaffUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub "cafe-staff-${EnvironmentName}"
+      AutoVerifiedAttributes: [email]
+      UsernameAttributes: [email]
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+      Schema:
+        - Name: role
+          AttributeDataType: String
+          Mutable: true
+
+  StaffUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub "cafe-staff-web-${EnvironmentName}"
+      UserPoolId: !Ref StaffUserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+
+  CafeHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref EnvironmentName
+      CorsConfiguration:
+        AllowOrigins: [!Ref FrontendBaseUrl]
+        AllowMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+        AllowHeaders: ["*"]
+        AllowCredentials: true
+
+  CafeApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "cafe-api-${EnvironmentName}"
+      CodeUri: ../backend
+      Handler: lambda_handler.handler
+      Environment:
+        Variables:
+          ENVIRONMENT: !If [IsProd, production, development]
+          DATABASE_URL: !Ref DatabaseUrl
+          FRONTEND_BASE_URL: !Ref FrontendBaseUrl
+          CORS_ORIGINS: !Ref FrontendBaseUrl
+          AUTH_MODE: cognito
+          COGNITO_USER_POOL_ID: !Ref StaffUserPool
+          COGNITO_APP_CLIENT_ID: !Ref StaffUserPoolClient
+          STORAGE_MODE: s3
+          S3_BUCKET_NAME: !Ref MenuImagesBucket
+          REALTIME_MODE: polling
+          PAYMENTS_MODE: !Ref PaymentsMode
+          RAZORPAY_KEY_ID: !Ref RazorpayKeyId
+          RAZORPAY_KEY_SECRET: !Ref RazorpayKeySecret
+          RAZORPAY_WEBHOOK_SECRET: !Ref RazorpayWebhookSecret
+          QR_ENCRYPTION_SECRET: !Ref QrEncryptionSecret
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref MenuImagesBucket
+      Events:
+        ApiRoot:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref CafeHttpApi
+            Path: /
+            Method: ANY
+        ApiProxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref CafeHttpApi
+            Path: /{proxy+}
+            Method: ANY
+
+  CafeApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/cafe-api-${EnvironmentName}"
+      RetentionInDays: 30
+
+Conditions:
+  IsProd: !Equals [!Ref EnvironmentName, prod]
+
+Outputs:
+  HttpApiUrl:
+    Description: API Gateway endpoint URL
+    Value: !Sub "https://${CafeHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${EnvironmentName}"
+  CognitoUserPoolId:
+    Value: !Ref StaffUserPool
+  CognitoUserPoolClientId:
+    Value: !Ref StaffUserPoolClient
+  MenuImagesBucketName:
+    Value: !Ref MenuImagesBucket

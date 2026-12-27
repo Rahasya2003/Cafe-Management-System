@@ -1,0 +1,16 @@
+# Architectural Decisions Log
+
+| # | Decision | Rationale | Date |
+| --- | --- | --- | --- |
+| D-001 | Use **React + TypeScript + Tailwind (AWS Amplify)** + **Python FastAPI + Mangum (AWS Lambda + API Gateway)** + **MySQL 8 (SQLAlchemy 2 + Alembic)** | Explicitly selected architecture for AWS serverless deployment and PDF spec compliance. | 2026-12-27 |
+| D-002 | Use exact `DECIMAL(12, 2)` columns for all currency fields and `Decimal` in Python (never `float`) | Matches MySQL & PDF recommendation; eliminates floating-point rounding errors across taxes, splits, discounts, and exports. | 2026-12-27 |
+| D-003 | Tax-inclusive GST formula: `base = (line_total * 10000 / (10000 + tax_bps))` rounded HALF_UP to 2 decimals, `tax = line_total - base`, `cgst = (tax / 2)` rounded DOWN to 2 decimals, `sgst = tax - cgst` | Guarantees `base + tax === line_total` and `cgst + sgst === tax` for every item and bill. | 2026-12-27 |
+| D-004 | Service charge default `0%` (`service_charge_bps = 0`), configurable in `cafe_settings` | Matches locked decision A6; optional percentage applied on net bill subtotal before rounding. | 2026-12-27 |
+| D-005 | Reset order numbers **per cafe business day** (`#001`, `#002`, ...) using `business_day_cutoff_hour` (default `0`, e.g. `4` for cafes closing after midnight) | Allocated atomically in MySQL via `SELECT ... FOR UPDATE` on `sequence_counters` + `UNIQUE(business_date, order_number)`. | 2026-12-27 |
+| D-006 | Manager manual additions use `order_amendments` linked to the original `order_id` (`amendment_seq = 1, 2, ...`) | Preserves original `#00X` order number while showing `#00X · Add-on #1` chronologically in the kitchen queue. | 2026-12-27 |
+| D-007 | Manual table occupancy (`occupied_from` and `cleared_at` set explicitly by staff) | Matches locked decision A5. Orders on unstarted sessions remain valid but are excluded from exact duration and flagged as estimates in analytics. | 2026-12-27 |
+| D-008 | Single open `table_session` per table enforced via a generated column + unique index (`open_table_id` NULL when `CLOSED`, `table_id` when `OPEN`) | MySQL 8 does not support PostgreSQL-style `WHERE` partial unique indexes; a virtual/stored generated column with `UNIQUE` enforces the exact same DB invariant cleanly. | 2026-12-27 |
+| D-009 | `AuthProvider` supports `AUTH_MODE=cognito` (Amazon Cognito JWKS verification + role claims) and `AUTH_MODE=mock` (local signed JWT + Argon2 `pwdlib`) | Keeps local development & Pytest self-contained while ensuring real Amazon Cognito integration in AWS. | 2026-12-27 |
+| D-010 | `FileStorage` supports `STORAGE_MODE=s3` (Amazon S3 presigned/upload) and `STORAGE_MODE=local` (local dev directory) | Stores only `image_key` / `image_url` + metadata in MySQL. | 2026-12-27 |
+| D-011 | `EventPublisher` supports `REALTIME_MODE=apigw` (API Gateway WebSocket `post_to_connection`) and `REALTIME_MODE=polling` | Ensures AWS Lambda compatibility with zero dropped updates; frontend always refetches on reconnect and polls as fallback. | 2026-12-27 |
+| D-012 | `PaymentProvider` supports `PAYMENTS_MODE=mock|sandbox|live` (Razorpay with raw-body HMAC webhook signature verification + `webhook_events` dedupe) | Matches locked decision A2; never marks UPI paid without verified webhook or staff confirmation. | 2026-12-27 |

@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cream: #faf6f0;
+  --color-latte: #f2e8da;
+  --color-foam: #ffffff;
+  --color-espresso: #2c1e16;
+  --color-roast: #4a3326;
+  --color-caramel: #b5652a;
+  --color-caramel-dark: #8f4d1d;
+  --color-sage: #2e6b4f;
+  --color-amber-warn: #9a6700;
+  --color-berry: #a62639;
+  --color-border-warm: #dfd2c1;
+}
+
+.touch-target {
+  min-height: 44px;
+  min-width: 44px;
+}
