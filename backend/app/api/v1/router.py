@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -43,7 +44,10 @@ from app.modules.tables_qr.service import (
     TableCreate,
     TableOut,
     TableUpdate,
+    build_qr_png_bytes,
+    build_qr_url,
     create_table,
+    get_qr_sheet,
     list_tables,
     mark_table_occupied,
     clear_table_session,
@@ -51,6 +55,7 @@ from app.modules.tables_qr.service import (
     rotate_table_qr,
     serialize_table,
 )
+from app.core.security import decrypt_qr_token
 
 router = APIRouter()
 router.include_router(menu_admin_router)
@@ -172,6 +177,30 @@ def tables_list(
     db: Session = Depends(get_db),
 ):
     return list_tables(db, include_qr_url=(actor.role == StaffRole.OWNER))
+
+
+@router.get("/tables/qr-sheet", tags=["tables"])
+def tables_qr_sheet(
+    _: CurrentStaff = Depends(require_owner),
+    db: Session = Depends(get_db),
+):
+    return get_qr_sheet(db)
+
+
+@router.get("/tables/{table_id}/qr.png", tags=["tables"])
+def table_qr_png(
+    table_id: str,
+    _: CurrentStaff = Depends(require_owner),
+    db: Session = Depends(get_db),
+):
+    table = db.query(CafeTable).filter(CafeTable.id == table_id).first()
+    if not table:
+        from app.core.errors import AppError
+
+        raise AppError(404, "TABLE_NOT_FOUND", "Table not found.")
+    raw_token = decrypt_qr_token(table.qr_token_encrypted)
+    png_bytes = build_qr_png_bytes(build_qr_url(raw_token))
+    return Response(content=png_bytes, media_type="image/png")
 
 
 @router.post("/tables", response_model=TableOut, status_code=201, tags=["tables"])

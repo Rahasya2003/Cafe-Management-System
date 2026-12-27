@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Check, QrCode, RefreshCw, DoorOpen, CheckCircle2 } from "lucide-react";
+import { Copy, Check, QrCode, RefreshCw, DoorOpen, CheckCircle2, Printer, X } from "lucide-react";
 import { apiRequest } from "@/shared/api/client";
 
 interface TableDto {
@@ -18,16 +18,35 @@ interface TableDto {
   occupancy_status: "AVAILABLE" | "OCCUPIED";
 }
 
+interface QrSheetCard {
+  id: string;
+  code: string;
+  label: string;
+  area: string;
+  qr_version: number;
+  qr_url: string;
+  qr_data_url: string;
+}
+
 export function TablesQrPanel({ isOwner }: { isOwner: boolean }) {
   const qc = useQueryClient();
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const tablesQuery = useQuery({
     queryKey: ["tables"],
     queryFn: () => apiRequest<TableDto[]>("/tables"),
   });
 
-  const refresh = () => void qc.invalidateQueries({ queryKey: ["tables"] });
+  const qrSheetQuery = useQuery({
+    queryKey: ["tables", "qr-sheet"],
+    queryFn: () => apiRequest<QrSheetCard[]>("/tables/qr-sheet"),
+    enabled: isOwner && sheetOpen,
+  });
+
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ["tables"] });
+  };
 
   const occupyMut = useMutation({
     mutationFn: (tableId: string) =>
@@ -59,11 +78,23 @@ export function TablesQrPanel({ isOwner }: { isOwner: boolean }) {
 
   return (
     <section className="space-y-4">
-      <div>
-        <h2 className="text-xl font-bold">Tables &amp; QR Codes</h2>
-        <p className="text-sm text-[var(--color-roast)]/80">
-          Staff explicitly mark tables Occupied and Cleared for accurate table-utilisation analytics.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 no-print">
+        <div>
+          <h2 className="text-xl font-bold">Tables &amp; QR Codes</h2>
+          <p className="text-sm text-[var(--color-roast)]/80">
+            Print and place each unique QR code on its table. Guests scan to browse and order (Cash only).
+          </p>
+        </div>
+        {isOwner && (
+          <button
+            type="button"
+            onClick={() => setSheetOpen(true)}
+            className="touch-target inline-flex items-center gap-2 rounded-xl bg-[var(--color-espresso)] px-4 py-2 text-sm font-semibold text-[var(--color-cream)] hover:bg-[var(--color-roast)]"
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            Print All Table QRs
+          </button>
+        )}
       </div>
 
       {tablesQuery.isLoading ? (
@@ -71,7 +102,7 @@ export function TablesQrPanel({ isOwner }: { isOwner: boolean }) {
           Loading tables...
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 no-print">
           {(tablesQuery.data ?? []).map((t) => {
             const occupied = t.occupancy_status === "OCCUPIED";
             return (
@@ -165,6 +196,71 @@ export function TablesQrPanel({ isOwner }: { isOwner: boolean }) {
               </article>
             );
           })}
+        </div>
+      )}
+
+      {/* Printable QR Sheet Modal */}
+      {sheetOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center overflow-y-auto p-4 qr-print-backdrop">
+          <div className="w-full max-w-4xl rounded-2xl bg-white p-6 space-y-5 qr-print-sheet">
+            <div className="flex flex-wrap items-center justify-between gap-3 no-print">
+              <div>
+                <h3 className="text-xl font-bold">Printable Table QR Cards</h3>
+                <p className="text-xs text-[var(--color-roast)]/75">
+                  Click Print / Save PDF, then cut and place each card on its matching table.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="touch-target inline-flex items-center gap-2 rounded-xl bg-[var(--color-caramel)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-caramel-dark)]"
+                >
+                  <Printer className="h-4 w-4" aria-hidden="true" />
+                  Print / Save PDF
+                </button>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  onClick={() => setSheetOpen(false)}
+                  className="touch-target rounded-xl border border-[var(--color-border-warm)] px-3 py-2 flex items-center justify-center"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            {qrSheetQuery.isLoading ? (
+              <p className="text-sm py-8 text-center">Generating scannable QR codes...</p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 qr-print-grid">
+                {(qrSheetQuery.data ?? []).map((card) => (
+                  <div
+                    key={card.id}
+                    className="rounded-2xl border-2 border-[var(--color-espresso)] p-5 text-center flex flex-col items-center gap-2 break-inside-avoid"
+                  >
+                    <p className="text-xs font-bold uppercase tracking-widest text-[var(--color-caramel-dark)]">
+                      Roasted Bean Cafe
+                    </p>
+                    <p className="text-2xl font-black text-[var(--color-espresso)]">
+                      {card.code} · {card.label}
+                    </p>
+                    <img
+                      src={card.qr_data_url}
+                      alt={`QR code for ${card.code}`}
+                      className="h-44 w-44"
+                    />
+                    <p className="text-xs font-semibold text-[var(--color-roast)]">
+                      Scan to view menu &amp; order · Pay Cash at Counter
+                    </p>
+                    <p className="text-[10px] text-[var(--color-roast)]/60 break-all">
+                      {card.qr_url}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </section>

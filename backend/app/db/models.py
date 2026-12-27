@@ -179,7 +179,7 @@ class CafeSettings(Base):
     tax_mode: Mapped[TaxMode] = mapped_column(Enum(TaxMode), nullable=False, default=TaxMode.INCLUSIVE)
     default_tax_rate_bps: Mapped[int] = mapped_column(Integer, nullable=False, default=500)  # 5% GST
     service_charge_bps: Mapped[int] = mapped_column(Integer, nullable=False, default=0)  # 0% default
-    upi_mode: Mapped[UpiMode] = mapped_column(Enum(UpiMode), nullable=False, default=UpiMode.GATEWAY)
+    upi_mode: Mapped[UpiMode] = mapped_column(Enum(UpiMode), nullable=False, default=UpiMode.DISABLED)
     upi_vpa: Mapped[str | None] = mapped_column(String(120), nullable=True)
     upi_payee_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     receipt_footer: Mapped[str] = mapped_column(

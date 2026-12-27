@@ -29,7 +29,6 @@ export function ManagerOrdersPanel() {
   const qc = useQueryClient();
   const [amendOrder, setAmendOrder] = useState<ManagerOrderRow | null>(null);
   const [payOrder, setPayOrder] = useState<ManagerOrderRow | null>(null);
-  const [payMethod, setPayMethod] = useState<"CASH" | "UPI_QR">("CASH");
   const [payRef, setPayRef] = useState("");
   const [selectedItemId, setSelectedItemId] = useState("");
   const [qty, setQty] = useState(1);
@@ -87,7 +86,7 @@ export function ManagerOrdersPanel() {
       return apiRequest(`/bills/${payOrder.bill_id}/payments`, {
         method: "POST",
         body: JSON.stringify({
-          method: payMethod,
+          method: "CASH",
           amount: payOrder.balance_due,
           idempotency_key: crypto.randomUUID(),
           reference_code: payRef.trim() || undefined,
@@ -177,9 +176,7 @@ export function ManagerOrdersPanel() {
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    <span className="text-xs font-semibold">
-                      {o.payment_method === "UPI_QR" ? "UPI/QR" : "Cash"}
-                    </span>
+                    <span className="text-xs font-semibold">Cash</span>
                     <div className="text-[11px] text-[var(--color-roast)]/75">
                       {o.payment_status}
                     </div>
@@ -198,7 +195,6 @@ export function ManagerOrdersPanel() {
                         type="button"
                         onClick={() => {
                           setPayOrder(o);
-                          setPayMethod(o.payment_method === "UPI_QR" ? "UPI_QR" : "CASH");
                           setError(null);
                         }}
                         className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-sage)]/50 bg-[var(--color-sage)]/10 px-2.5 py-1.5 text-xs font-semibold text-[var(--color-sage)] hover:bg-[var(--color-sage)]/20"
@@ -252,27 +248,16 @@ export function ManagerOrdersPanel() {
                 {error}
               </div>
             )}
-            <div className="grid grid-cols-2 gap-2">
-              {(["CASH", "UPI_QR"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setPayMethod(m)}
-                  className={`touch-target rounded-xl border text-xs font-semibold ${
-                    payMethod === m ? "bg-[var(--color-espresso)] text-[var(--color-cream)] border-[var(--color-espresso)]" : "border-[var(--color-border-warm)]"
-                  }`}
-                >
-                  {m === "CASH" ? "Cash Received" : "UPI Verified"}
-                </button>
-              ))}
+            <div className="rounded-xl bg-[var(--color-latte)]/60 px-3 py-2 text-xs font-semibold">
+              Method: Cash Received at Counter
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">UTR / Receipt Ref (optional)</label>
+              <label className="block text-xs font-semibold mb-1">Receipt Ref (optional)</label>
               <input
                 type="text"
                 value={payRef}
                 onChange={(e) => setPayRef(e.target.value)}
-                placeholder="e.g. UTR123456789"
+                placeholder="e.g. CASH-001"
                 className="touch-target w-full rounded-xl border border-[var(--color-border-warm)] px-3 py-2 text-sm"
               />
             </div>

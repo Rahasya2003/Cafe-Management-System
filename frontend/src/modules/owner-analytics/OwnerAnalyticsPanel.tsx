@@ -127,7 +127,7 @@ export function OwnerAnalyticsPanel() {
               { label: "Avg Order Value", value: `₹${data.kpis.average_order_value.toFixed(2)}` },
               { label: "Paid Amount", value: `₹${data.kpis.paid_amount.toFixed(2)}` },
               { label: "Unpaid Balance", value: `₹${data.kpis.unpaid_amount.toFixed(2)}` },
-              { label: "Cash / UPI", value: `₹${data.kpis.cash_total.toFixed(0)} / ₹${data.kpis.upi_total.toFixed(0)}` },
+              { label: "Cash Sales", value: `₹${data.kpis.cash_total.toFixed(2)}` },
               { label: "Completion Rate", value: `${data.kpis.payment_completion_rate_pct}%` },
             ].map((card) => (
               <div key={card.label} className="rounded-2xl border border-[var(--color-border-warm)] bg-white p-4">

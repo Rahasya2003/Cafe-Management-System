@@ -28,7 +28,7 @@ from app.modules.settings.service import get_or_create_settings
 
 
 class RecordPaymentIn(BaseModel):
-    method: PaymentMethod
+    method: PaymentMethod = PaymentMethod.CASH
     amount: Decimal = Field(gt=Decimal("0.00"), le=Decimal("999999.99"))
     idempotency_key: str = Field(min_length=8, max_length=128)
     reference_code: str | None = Field(default=None, max_length=128)
@@ -81,6 +81,13 @@ def record_staff_payment(
     actor_id: str,
     actor_role: str,
 ) -> dict:
+    if payload.method != PaymentMethod.CASH:
+        raise AppError(
+            400,
+            "PAYMENT_METHOD_DISABLED",
+            "Only Cash payments are accepted at this cafe.",
+        )
+
     existing = db.query(Payment).filter(Payment.idempotency_key == payload.idempotency_key).first()
     if existing:
         bill = db.query(Bill).filter(Bill.id == existing.bill_id).first()

@@ -68,7 +68,7 @@ def get_or_create_settings(db: Session) -> CafeSettings:
             service_charge_bps=0,
             order_number_reset_policy=OrderNumberResetPolicy.DAILY,
             business_day_cutoff_hour=0,
-            upi_mode=UpiMode.GATEWAY,
+            upi_mode=UpiMode.DISABLED,
             feature_flags_json={"owner_analytics": True, "data_exports": True},
         )
         db.add(row)

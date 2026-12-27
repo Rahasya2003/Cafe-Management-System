@@ -27,7 +27,7 @@ export interface OrderConfirmation {
   table_code: string;
   table_label: string;
   derived_status: string;
-  payment_method: "UPI_QR" | "CASH";
+  payment_method: "CASH" | "UPI_QR";
   payment_status: string;
   bill_number: string;
   subtotal_amount: string;
@@ -124,7 +124,6 @@ export function CartDrawer({
   onRemove: (key: string) => void;
   onOrderCreated: (conf: OrderConfirmation) => void;
 }) {
-  const [paymentMethod, setPaymentMethod] = useState<"UPI_QR" | "CASH">("UPI_QR");
   const [customerNotes, setCustomerNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -145,7 +144,7 @@ export function CartDrawer({
           method: "POST",
           body: JSON.stringify({
             idempotency_key: idempotencyKey,
-            payment_method: paymentMethod,
+            payment_method: "CASH",
             customer_notes: customerNotes.trim() || undefined,
             items: items.map((i) => ({
               menu_item_id: i.menu_item_id,
@@ -267,28 +266,12 @@ export function CartDrawer({
                 />
               </div>
 
-              <div className="space-y-2">
-                <p className="text-xs font-semibold">Choose Payment Method</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {(["UPI_QR", "CASH"] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setPaymentMethod(mode)}
-                      className={`touch-target rounded-xl border px-3 py-2.5 text-sm font-semibold ${
-                        paymentMethod === mode
-                          ? "border-[var(--color-espresso)] bg-[var(--color-espresso)] text-[var(--color-cream)]"
-                          : "border-[var(--color-border-warm)] bg-white"
-                      }`}
-                    >
-                      {mode === "UPI_QR" ? "UPI / QR" : "Cash at Counter"}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-[11px] text-[var(--color-roast)]/75">
-                  {paymentMethod === "UPI_QR"
-                    ? "Your bill stays Unpaid until payment is verified by Razorpay webhook or cafe staff."
-                    : "Your order goes to the kitchen as Cash Due (Unpaid) until staff confirms receipt."}
+              <div className="rounded-xl border border-[var(--color-border-warm)] bg-[var(--color-latte)]/50 p-3 space-y-1">
+                <p className="text-xs font-bold text-[var(--color-espresso)]">
+                  Payment: Cash Only (Pay at Counter)
+                </p>
+                <p className="text-[11px] text-[var(--color-roast)]/80">
+                  Your order goes straight to the kitchen now. Please pay cash at the counter — your bill remains Unpaid until staff confirms receipt.
                 </p>
               </div>
             </div>
@@ -353,9 +336,7 @@ export function OrderConfirmationBanner({
       <p className="text-xs text-[var(--color-roast)]/90">
         {confirmation.table_label} ({confirmation.table_code}) · Status:{" "}
         <strong>{confirmation.derived_status}</strong> · Payment:{" "}
-        <strong>
-          {confirmation.payment_method === "UPI_QR" ? "UPI/QR" : "Cash"} ({confirmation.payment_status})
-        </strong>
+        <strong>Cash Due ({confirmation.payment_status})</strong>
       </p>
       <p className="text-xs text-[var(--color-roast)]/80">
         Total: <strong>₹{confirmation.total_amount}</strong> (GST ₹{confirmation.tax_amount} incl. — CGST ₹

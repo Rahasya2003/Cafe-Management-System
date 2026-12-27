@@ -44,15 +44,34 @@ def run() -> None:
 
     capp = next(i for c in menu["categories"] for i in c["items"] if i["name"] == "Cappuccino")
     size_mod = capp["modifier_groups"][0]["modifiers"][1]["id"]  # Large (+50)
+    # UPI/QR must be rejected now (Cash only)
+    upi_reject = client.post(
+        f"/api/v1/menu/{t1_token}/orders",
+        json={
+            "idempotency_key": "smoke-test-upi-reject",
+            "payment_method": "UPI_QR",
+            "items": [{"menu_item_id": capp["id"], "quantity": 1, "modifier_ids": [size_mod]}],
+        },
+    )
+    assert upi_reject.status_code == 400, upi_reject.text
+    print("4b. UPI/QR rejected cleanly (Cash only enforced)")
+
+    # Printable QR sheet returns 10 PNG data URLs
+    qr_sheet = client.get("/api/v1/tables/qr-sheet", headers=oh)
+    assert qr_sheet.status_code == 200 and len(qr_sheet.json()) == 10
+    assert qr_sheet.json()[0]["qr_data_url"].startswith("data:image/png;base64,")
+    assert client.get("/api/v1/tables/qr-sheet", headers=mh).status_code == 403
+    print("4c. Printable 10-table QR sheet OK (Owner only)")
+
     payload = {
         "idempotency_key": "smoke-test-idem-0001",
-        "payment_method": "UPI_QR",
+        "payment_method": "CASH",
         "items": [{"menu_item_id": capp["id"], "quantity": 2, "modifier_ids": [size_mod], "notes": "Hot"}],
     }
     r1 = client.post(f"/api/v1/menu/{t1_token}/orders", json=payload)
     assert r1.status_code == 201, r1.text
     o1 = r1.json()
-    assert o1["order_label"] == "#001", o1
+    assert o1["order_label"].startswith("#"), o1
     assert o1["total_amount"] == "460.00", o1
     assert o1["payment_status"] == "UNPAID", o1  # UPI NEVER auto-marked Paid
     r2 = client.post(f"/api/v1/menu/{t1_token}/orders", json=payload)
@@ -78,12 +97,13 @@ def run() -> None:
     # Clean up smoke test rows
     db = SessionLocal()
     try:
-        db.query(OrderItemEvent).delete()
-        db.query(OrderEvent).delete()
+        db.query(OrderItemEvent).filter(
+            OrderItemEvent.order_item_id.in_([i["id"] for i in o1["items"]])
+        ).delete(synchronize_session=False)
+        db.query(OrderEvent).filter(OrderEvent.order_id == o1["order_id"]).delete()
         db.query(Bill).filter(Bill.order_id == o1["order_id"]).delete()
         db.query(OrderItem).filter(OrderItem.order_id == o1["order_id"]).delete()
         db.query(Order).filter(Order.id == o1["order_id"]).delete()
-        db.query(SequenceCounter).delete()
         db.commit()
     finally:
         db.close()

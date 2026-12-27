@@ -114,7 +114,7 @@ class OrderItemSelectionIn(BaseModel):
 
 class CreateCustomerOrderIn(BaseModel):
     idempotency_key: str = Field(min_length=8, max_length=128)
-    payment_method: PaymentMethod
+    payment_method: PaymentMethod = PaymentMethod.CASH
     customer_notes: str | None = Field(default=None, max_length=500)
     items: list[OrderItemSelectionIn] = Field(min_length=1, max_length=100)
 
@@ -166,6 +166,14 @@ def create_customer_order(
     raw_table_token: str,
     payload: CreateCustomerOrderIn,
 ) -> OrderConfirmationOut:
+    # Enforce Cash-only checkout policy
+    if payload.payment_method != PaymentMethod.CASH:
+        raise AppError(
+            400,
+            "PAYMENT_METHOD_DISABLED",
+            "Only Cash payments are accepted. Please place your order with Cash.",
+        )
+
     # 1. Validate QR token -> active table (never trusts browser table_id)
     table = resolve_active_table_by_token(db, raw_table_token)
 

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import base64
+import io
 
+import qrcode
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -48,6 +51,50 @@ class TableUpdate(BaseModel):
 def build_qr_url(raw_token: str) -> str:
     base = get_settings().frontend_base_url.rstrip("/")
     return f"{base}/menu/{raw_token}"
+
+
+def build_qr_png_bytes(url: str) -> bytes:
+    """Generate a high-contrast, print-ready PNG QR code for a table menu URL."""
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_H,
+        box_size=10,
+        border=2,
+    )
+    qr.add_data(url)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="#2c1e16", back_color="white")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def get_qr_sheet(db: Session) -> list[dict]:
+    """Return printable QR card payloads for all active tables."""
+    tables = (
+        db.query(CafeTable)
+        .filter(CafeTable.is_active.is_(True))
+        .order_by(CafeTable.sort_order, CafeTable.code)
+        .all()
+    )
+    sheet: list[dict] = []
+    for t in tables:
+        raw_token = decrypt_qr_token(t.qr_token_encrypted)
+        url = build_qr_url(raw_token)
+        png_bytes = build_qr_png_bytes(url)
+        data_url = "data:image/png;base64," + base64.b64encode(png_bytes).decode("ascii")
+        sheet.append(
+            {
+                "id": t.id,
+                "code": t.code,
+                "label": t.label,
+                "area": t.area,
+                "qr_version": t.qr_version,
+                "qr_url": url,
+                "qr_data_url": data_url,
+            }
+        )
+    return sheet
 
 
 def serialize_table(
